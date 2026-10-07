@@ -1,20 +1,32 @@
 //! the i2c bus, as master.
 
+use core::sync::atomic::{AtomicBool, Ordering};
+
 use crate::sys;
+
+/// the one bus has an owner. a load and a store, not a swap: the chip has
+/// no atomic swap, and all of this runs on the one loop.
+static TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// the part did not answer, or answered short.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Nack;
 
-/// the bus. there is one; making it again moves it to other pins.
+/// the bus, owned: one at a time.
 pub struct I2c(());
 
 impl I2c {
+    /// the bus on `sda` and `scl` at `hz`. `None` while another `I2c`
+    /// holds it.
     #[must_use]
-    pub fn new(sda: u8, scl: u8, hz: u32) -> Self {
+    pub fn new(sda: u8, scl: u8, hz: u32) -> Option<Self> {
+        if TAKEN.load(Ordering::Relaxed) {
+            return None;
+        }
         // SAFETY: no pointers.
         unsafe { sys::esp8266_i2c_begin(sda, scl, hz) };
-        Self(())
+        TAKEN.store(true, Ordering::Relaxed);
+        Some(Self(()))
     }
 
     /// # Errors
@@ -45,5 +57,11 @@ impl I2c {
         }
         .then_some(())
         .ok_or(Nack)
+    }
+}
+
+impl Drop for I2c {
+    fn drop(&mut self) {
+        TAKEN.store(false, Ordering::Relaxed);
     }
 }

@@ -29,15 +29,21 @@ pub trait App {
 
 /// holds the app between rounds. public for [`app!`] only.
 #[doc(hidden)]
-pub struct Slot<A>(pub RefCell<Option<A>>);
+pub struct Slot<A>(RefCell<Option<A>>);
 
-// SAFETY: the Arduino core runs setup and loop on one thread, and nothing
-// reaches the slot from an interrupt.
+// SAFETY: a slot is only made by `Slot::new`, whose caller promises it is
+// only ever reached from one thread with no interrupt touching it: the
+// Arduino core's setup and loop.
 unsafe impl<A> Sync for Slot<A> {}
 
 impl<A: App> Slot<A> {
+    /// # Safety
+    ///
+    /// the slot must only be reached from one thread, and never from an
+    /// interrupt: as [`app!`] does, from the Arduino core's `setup` and
+    /// `loop`.
     #[must_use]
-    pub const fn new() -> Self {
+    pub const unsafe fn new() -> Self {
         Self(RefCell::new(None))
     }
 
@@ -52,17 +58,13 @@ impl<A: App> Slot<A> {
     }
 }
 
-impl<A: App> Default for Slot<A> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// makes `$app` the firmware: the Arduino core's `setup` and `loop`.
 #[macro_export]
 macro_rules! app {
     ($app:ty) => {
-        static APP: $crate::Slot<$app> = $crate::Slot::new();
+        // SAFETY: the Arduino core runs setup and loop on one thread, and
+        // nothing reaches the slot from an interrupt.
+        static APP: $crate::Slot<$app> = unsafe { $crate::Slot::new() };
 
         #[unsafe(no_mangle)]
         pub extern "C" fn setup() {
