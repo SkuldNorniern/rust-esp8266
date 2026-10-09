@@ -98,9 +98,15 @@ uint16_t esp8266_analog_read(void) { return (uint16_t)analogRead(A0); }
 
 // i2c
 
+// the longest a part may hold the clock low, us. the core waits 150 ms a
+// bit by default, so a clock stuck low turns one read into minutes; imus
+// never stretch it.
+const uint32_t STRETCH_US = 2000;
+
 void esp8266_i2c_begin(uint8_t sda, uint8_t scl, uint32_t hz) {
     Wire.begin(sda, scl);
     Wire.setClock(hz);
+    Wire.setClockStretchLimit(STRETCH_US);
 }
 
 bool esp8266_i2c_write(uint8_t address, const uint8_t *data, size_t len) {
