@@ -58,6 +58,13 @@ impl I2c {
         .then_some(())
         .ok_or(Nack)
     }
+
+    /// frees a bus a part still holds after a transfer failed, and begins
+    /// it again.
+    pub fn recover(&mut self) {
+        // SAFETY: no pointers.
+        unsafe { sys::esp8266_i2c_recover() };
+    }
 }
 
 impl Drop for I2c {

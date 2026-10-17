@@ -27,6 +27,7 @@ unsafe extern "C" {
     pub fn esp8266_analog_read() -> u16;
 
     pub fn esp8266_i2c_begin(sda: u8, scl: u8, hz: u32);
+    pub fn esp8266_i2c_recover();
     pub fn esp8266_i2c_write(address: u8, data: *const u8, len: usize) -> bool;
     pub fn esp8266_i2c_write_read(
         address: u8,

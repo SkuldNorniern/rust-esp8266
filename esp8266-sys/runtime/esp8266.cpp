@@ -100,13 +100,47 @@ uint16_t esp8266_analog_read(void) { return (uint16_t)analogRead(A0); }
 
 // the longest a part may hold the clock low, us. the core waits 150 ms a
 // bit by default, so a clock stuck low turns one read into minutes; imus
-// never stretch it.
-const uint32_t STRETCH_US = 2000;
+// never stretch it. 2 ms a bit still let a stuck read of a fifo run on
+// until the watchdog took the tracker.
+const uint32_t STRETCH_US = 250;
+
+// the bus as begun, for recover to begin it again.
+static uint8_t i2c_sda;
+static uint8_t i2c_scl;
+static uint32_t i2c_hz;
 
 void esp8266_i2c_begin(uint8_t sda, uint8_t scl, uint32_t hz) {
+    i2c_sda = sda;
+    i2c_scl = scl;
+    i2c_hz = hz;
     Wire.begin(sda, scl);
     Wire.setClock(hz);
     Wire.setClockStretchLimit(STRETCH_US);
+}
+
+// a part cut off mid-byte keeps holding data low and every transfer after
+// fails: up to nine clocks let it finish its byte, a stop ends it, and the
+// bus is begun again.
+void esp8266_i2c_recover(void) {
+    pinMode(i2c_sda, INPUT_PULLUP);
+    pinMode(i2c_scl, OUTPUT_OPEN_DRAIN);
+    digitalWrite(i2c_scl, HIGH);
+    for (int i = 0; i < 9 && digitalRead(i2c_sda) == LOW; i++) {
+        digitalWrite(i2c_scl, LOW);
+        delayMicroseconds(5);
+        digitalWrite(i2c_scl, HIGH);
+        delayMicroseconds(5);
+    }
+    pinMode(i2c_sda, OUTPUT_OPEN_DRAIN);
+    digitalWrite(i2c_scl, LOW);
+    delayMicroseconds(5);
+    digitalWrite(i2c_sda, LOW);
+    delayMicroseconds(5);
+    digitalWrite(i2c_scl, HIGH);
+    delayMicroseconds(5);
+    digitalWrite(i2c_sda, HIGH);
+    delayMicroseconds(5);
+    esp8266_i2c_begin(i2c_sda, i2c_scl, i2c_hz);
 }
 
 bool esp8266_i2c_write(uint8_t address, const uint8_t *data, size_t len) {
