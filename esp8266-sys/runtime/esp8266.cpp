@@ -24,8 +24,16 @@ const uint8_t VOICE_TOS = 0xC0;
 WiFiEventHandler lost;
 // why the link last went down, 0 for not yet.
 volatile uint8_t last_reason = 0;
-// when the link was last seen down, 0 while up.
+// whether the link is down, and since when. a flag, not a 0 time: a
+// time made odd to stand apart from 0 can lie a ms ahead of now, and the
+// wait then wraps to days and starts a second join over the SDK's own.
+bool down = true;
 uint32_t down_since = 0;
+
+void went_down() {
+    down = true;
+    down_since = millis();
+}
 // a join that has not joined by then starts over, ms: the SDK can sit
 // on a join without ever saying it failed.
 const uint32_t JOIN_FOR = 20000;
@@ -187,7 +195,7 @@ void esp8266_wifi_begin(const char *hostname, uint8_t sleep) {
         // settings above can leave it idle: join, without a second start
         WiFi.begin();
     }
-    down_since = millis() | 1;
+    went_down();
 }
 
 // transmit power, quarter dBm, 0 to 82, while running.
@@ -201,23 +209,22 @@ void esp8266_wifi_sleep(uint8_t sleep) {
 void esp8266_wifi_join(const char *ssid, const char *password) {
     WiFi.persistent(true);
     WiFi.begin(ssid, password);
-    down_since = millis() | 1;
+    went_down();
 }
 
 bool esp8266_wifi_connected(void) {
     if (WiFi.status() == WL_CONNECTED) {
-        down_since = 0;
+        down = false;
         return true;
     }
-    uint32_t now = millis();
-    if (down_since == 0) down_since = now | 1;
-    uint32_t down = now - down_since;
+    if (!down) went_down();
+    uint32_t waited = millis() - down_since;
     // idle is not trying at all; past JOIN_FOR the join stalled or the
     // access point is gone: start over
     bool idle = wifi_station_get_connect_status() == STATION_IDLE;
-    if (down > JOIN_FOR || (idle && down > 1000)) {
+    if (waited > JOIN_FOR || (idle && waited > 1000)) {
         join_plain();
-        down_since = now | 1;
+        went_down();
     }
     return false;
 }

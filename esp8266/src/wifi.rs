@@ -1,6 +1,6 @@
 //! the station. the SDK keeps the last network in its own flash, so a
 //! board that joined once, under any firmware, joins again by itself.
-//! 802.11n at full power, reconnecting by itself; after a restart it goes
+//! 802.11n at `SlimeVR`'s 17.5 dBm, reconnecting by itself; after a restart it goes
 //! straight to the access point and channel it was on, without a scan.
 
 use core::net::Ipv4Addr;
